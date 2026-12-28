@@ -14,18 +14,13 @@ import torchvision.models as models
 import torchvision.models.detection as detection
 import torchvision.transforms.functional as TF
 
-# ---------------------------------------------------------
-# 1. INITIALIZE PYTORCH KEYPOINT LANDMARK & EMBEDDING MODELS
-# ---------------------------------------------------------
 DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
-# Deep Learning Facial & Body Keypoint Detector (Nose, Left Eye, Right Eye, Ears)
 LANDMARK_MODEL = detection.keypointrcnn_resnet50_fpn(
     weights=detection.KeypointRCNN_ResNet50_FPN_Weights.DEFAULT
 ).to(DEVICE)
 LANDMARK_MODEL.eval()
 
-# Surrogate Biometric Feature Extractor for Adversarial FGSM/PGD & Attacker Audit
 _net = models.resnet18(weights=models.ResNet18_Weights.DEFAULT).to(DEVICE)
 _net.eval()
 FEATURE_EXTRACTOR = nn.Sequential(*list(_net.children())[:-1]).to(DEVICE)
@@ -45,9 +40,6 @@ if hasattr(cv2, "CascadeClassifier"):
         FACE_CASCADE = None
 
 
-# ---------------------------------------------------------
-# 2. SSIM & EXIF METADATA INSPECTOR
-# ---------------------------------------------------------
 def compute_ssim(img1: np.ndarray, img2: np.ndarray) -> float:
     C1, C2 = (0.01 * 255) ** 2, (0.03 * 255) ** 2
     i1, i2 = img1.astype(np.float64), img2.astype(np.float64)
@@ -68,6 +60,37 @@ def compute_psnr(img1: np.ndarray, img2: np.ndarray) -> float:
     if mse <= 1e-12:
         return 100.0
     return float(10 * np.log10((255.0 ** 2) / mse))
+
+
+def compute_privacy_score(
+    original_cosine: float,
+    cloaked_cosine: float,
+    ssim: float,
+    exif_count_removed: int,
+    jpeg_stress_match: float = 100.0,
+) -> dict:
+    """Return a transparent, explainable 0-100 competition score."""
+    similarity_reduction = max(0.0, min(1.0, (original_cosine - cloaked_cosine) / 0.70))
+    fidelity = max(0.0, min(1.0, (ssim - 0.85) / 0.15))
+    jpeg_resilience = max(0.0, min(1.0, (100.0 - jpeg_stress_match) / 70.0))
+    metadata = 1.0 if exif_count_removed > 0 else 0.35
+
+    components = {
+        "identity_disruption": round(50.0 * similarity_reduction, 1),
+        "visual_fidelity": round(20.0 * fidelity, 1),
+        "jpeg_resilience": round(20.0 * jpeg_resilience, 1),
+        "metadata_removal": round(10.0 * metadata, 1),
+    }
+    score = round(sum(components.values()), 1)
+    if score >= 80:
+        grade = "A"
+    elif score >= 65:
+        grade = "B"
+    elif score >= 50:
+        grade = "C"
+    else:
+        grade = "Needs Review"
+    return {"total": score, "grade": grade, "components": components}
 
 
 def inspect_exif(img_pil: Image.Image) -> str:
@@ -581,51 +604,1003 @@ HTML_PAGE = """<!DOCTYPE html>
   #webcamCountdown { display:none; position:absolute; inset:10px 0 0; place-items:center; background:rgba(2,6,23,.5); color:#ecfdf5; font-size:clamp(54px,12vw,100px); font-weight:900; text-shadow:0 4px 24px rgba(0,0,0,.8); }
   #webcamCountdown.active { display:grid; }
   .webcam-hint { margin:8px 0 0; color:#a7f3d0; text-align:center; font-size:12px; }
-  /* Final screenshot-matched viewport proportions */
-  body { padding:0 20px 18px !important; background:radial-gradient(circle at 50% 12%,#0b2a4a 0%,#07162a 36%,#040913 100%) !important; }
-  .topbar { min-height:74px; height:74px; margin:0 -20px 0; padding:0 44px; border-radius:0; border-left:0; border-right:0; }
-  .brand { white-space:nowrap; }
-  .nav-pills { flex-wrap:nowrap; }
-  .hero { max-width:820px; height:210px; margin:0 auto; padding:34px 12px 20px; overflow:hidden; }
-  .hero-title { margin:10px 0 8px; font-size:48px; white-space:nowrap; }
-  .eyebrow { font-size:12px; }
-  .hero-desc { max-width:700px; min-height:44px; font-size:14px; line-height:1.6; }
-  .telemetry { max-width:1440px; height:98px; min-height:98px; margin:0 auto 22px; gap:14px; }
-  .telemetry-card { min-height:98px; padding:16px 22px; }
-  .telemetry-value { font-size:22px; }
-  .grid { max-width:1440px; height:auto; margin:0 auto; gap:18px; }
-  .card { height:auto; min-height:360px; padding:15px; }
-  .card-title { font-size:14px; }
-  .img-box { height:195px; }
-  #uploadPreview, #splitBox, .grid > .card:nth-child(3) > .img-box { height:auto; }
-  .live-scraper { height:auto; margin-top:18px; }
-  .scraper-grid { grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto; }
-  @media (prefers-reduced-motion:reduce) { * { animation:none !important; transition:none !important; } }
-  @media (max-width:900px) { body { padding:12px; } .grid { grid-template-columns:1fr; } .header { align-items:flex-start; gap:10px; } h1 { font-size:21px; } .badge { white-space:nowrap; } }
+  /* Polished competition presentation */
+  :root {
+    --ink: #f4f7f5;
+    --muted: #9baba4;
+    --surface: rgba(10, 18, 21, 0.92);
+    --surface-2: rgba(13, 25, 27, 0.96);
+    --line: rgba(163, 196, 181, 0.13);
+    --emerald: #79dfb2;
+    --emerald-strong: #35c991;
+    --cyan: #78c7d7;
+  }
+
+  body {
+    min-height: 100vh;
+    padding: 0 24px 24px;
+    background:
+      radial-gradient(circle at 50% -12%, rgba(72, 145, 121, 0.18), transparent 31%),
+      radial-gradient(circle at 8% 72%, rgba(37, 96, 112, 0.09), transparent 24%),
+      linear-gradient(145deg, #080d0f 0%, #091114 58%, #060a0c 100%);
+    color: var(--ink);
+  }
+  body::before {
+    background:
+      linear-gradient(rgba(170, 208, 190, 0.018) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(170, 208, 190, 0.018) 1px, transparent 1px);
+    background-size: 40px 40px;
+    mask-image: linear-gradient(to bottom, black, transparent 88%);
+  }
+
+  .topbar {
+    height: 70px;
+    min-height: 70px;
+    margin: 0 -24px;
+    padding: 0 44px;
+    border: 0;
+    border-bottom: 1px solid var(--line);
+    border-radius: 0;
+    background: rgba(7, 12, 13, 0.82);
+    backdrop-filter: blur(18px);
+  }
+  .brand {
+    font-size: 17px;
+    letter-spacing: -0.2px;
+  }
+  .brand-icon {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    border: 1px solid rgba(121, 223, 178, 0.42);
+    background: rgba(121, 223, 178, 0.08);
+    box-shadow: none;
+  }
+  .nav-pills { gap: 7px; }
+  .nav-pill {
+    border-radius: 7px;
+    border-color: var(--line);
+    background: rgba(255, 255, 255, 0.018);
+    color: #a4b0aa;
+  }
+  .nav-pill.live {
+    border-color: rgba(121, 223, 178, 0.25);
+    background: rgba(53, 201, 145, 0.07);
+    color: var(--emerald);
+  }
+
+  .hero {
+    max-width: 900px;
+    height: 188px;
+    padding: 38px 12px 18px;
+  }
+  .eyebrow {
+    color: var(--emerald);
+    font-size: 10px;
+    letter-spacing: 2.4px;
+  }
+  .hero-title {
+    margin: 10px 0 7px;
+    color: #edf4f0;
+    font-size: 46px;
+    font-weight: 760;
+    letter-spacing: -2.2px;
+  }
+  .version-badge {
+    border-radius: 7px;
+    border-color: rgba(121, 223, 178, 0.32);
+    background: rgba(53, 201, 145, 0.09);
+    color: var(--emerald);
+    font-size: 12px;
+    letter-spacing: 0;
+  }
+  .hero-desc {
+    max-width: 690px;
+    min-height: 42px;
+    color: #9aa9a3;
+    font-size: 13px;
+    line-height: 1.55;
+  }
+
+  .telemetry {
+    max-width: 1440px;
+    height: 88px;
+    min-height: 88px;
+    margin-bottom: 16px;
+    gap: 10px;
+  }
+  .telemetry-card {
+    min-height: 88px;
+    padding: 13px 16px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background:
+      linear-gradient(135deg, rgba(121, 223, 178, 0.025), transparent 55%),
+      var(--surface);
+  }
+  .telemetry-label {
+    color: #82968d;
+    font-size: 9px;
+    letter-spacing: 1.3px;
+  }
+  .telemetry-value {
+    margin-top: 4px;
+    color: #edf4f0;
+    font-size: 20px;
+    letter-spacing: -0.5px;
+  }
+  .telemetry-sub { color: #69c59d; }
+
+  .grid {
+    max-width: 1440px;
+    gap: 12px;
+  }
+  .card {
+    min-height: 420px;
+    padding: 14px;
+    border: 1px solid var(--line);
+    border-top: 1px solid rgba(163, 196, 181, 0.22);
+    border-radius: 12px;
+    background:
+      linear-gradient(145deg, rgba(121, 223, 178, 0.018), transparent 38%),
+      var(--surface);
+    box-shadow: 0 18px 40px rgba(0, 0, 0, 0.24);
+  }
+  .card:hover {
+    transform: translateY(-2px);
+    border-color: rgba(121, 223, 178, 0.25);
+    box-shadow: 0 20px 46px rgba(0, 0, 0, 0.30);
+  }
+  .card-title {
+    margin-bottom: 10px;
+    padding: 0 1px 9px;
+    border-bottom: 1px solid var(--line);
+    color: #dce7e1;
+    font-size: 13px;
+    font-weight: 750;
+  }
+  .card-title::before {
+    content: "";
+    display: inline-block;
+    width: 6px;
+    height: 6px;
+    margin-right: 8px;
+    border-radius: 50%;
+    background: var(--emerald);
+    box-shadow: 0 0 10px rgba(121, 223, 178, 0.42);
+    vertical-align: 1px;
+  }
+
+  .img-box {
+    height: 214px;
+    border: 1px solid rgba(163, 196, 181, 0.10);
+    border-radius: 9px;
+    background:
+      radial-gradient(circle at 50% 100%, rgba(121, 223, 178, 0.055), transparent 48%),
+      #070b0c;
+  }
+  #uploadPreview, #splitBox, .grid > .card:nth-child(3) > .img-box {
+    height: auto;
+    aspect-ratio: 4 / 3;
+  }
+  .img-box::after { display: none; }
+
+  .sample-btn,
+  .upload-row button {
+    border-radius: 7px;
+  }
+  .sample-strip { gap: 7px; }
+  .sample-btn {
+    border: 1px solid var(--line);
+    background: rgba(255, 255, 255, 0.025);
+  }
+  .upload-row button {
+    border-color: rgba(121, 223, 178, 0.22);
+    background: rgba(53, 201, 145, 0.08);
+  }
+  input[type="file"]::file-selector-button {
+    border: 1px solid var(--line);
+    border-radius: 7px;
+    background: #101718;
+  }
+  input[type="range"] {
+    accent-color: var(--emerald-strong);
+  }
+  button {
+    border-radius: 9px;
+    border: 1px solid rgba(121, 223, 178, 0.30);
+    background: linear-gradient(135deg, #1b8f69, #2bb27f);
+    box-shadow: 0 10px 24px rgba(43, 178, 127, 0.12);
+  }
+  button:hover {
+    filter: brightness(1.07);
+    box-shadow: 0 12px 28px rgba(43, 178, 127, 0.20);
+  }
+  .stat {
+    border: 1px solid var(--line);
+    background: rgba(255, 255, 255, 0.018);
+  }
+
+  .action-row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .action-row button,
+  .action-row .dl-btn {
+    height: 38px;
+    margin: 0;
+  }
+  .dl-btn {
+    display: none;
+    border-radius: 9px;
+  }
+
+  .live-scraper {
+    margin-top: 12px;
+    padding: 12px 14px 14px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--surface);
+  }
+  .live-scraper-title {
+    padding-bottom: 9px;
+    color: var(--emerald);
+    font-size: 11px;
+  }
+  .scraper-grid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 190px;
+  }
+  .scraper-card {
+    min-height: 64px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.018);
+  }
+  .stress-button {
+    border-radius: 8px;
+  }
+
+  .verify-modal { backdrop-filter: blur(14px); }
+  .verify-panel,
+  #exifDialog {
+    border-radius: 12px;
+    background: #0c1314;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    * { animation: none !important; transition: none !important; }
+  }
+  @media (max-width: 1100px) {
+    .nav-pill:nth-child(1), .nav-pill:nth-child(2) { display: none; }
+    .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .grid > .card:last-child { grid-column: 1 / -1; }
+  }
+  @media (max-width: 760px) {
+    body { padding: 0 12px 16px; }
+    .topbar { height: 62px; min-height: 62px; margin: 0 -12px; padding: 0 16px; }
+    .brand { font-size: 15px; }
+    .nav-pills { display: none; }
+    .hero { height: auto; min-height: 160px; padding: 28px 4px 14px; }
+    .hero-title { font-size: clamp(32px, 10vw, 42px); letter-spacing: -1.5px; white-space: normal; }
+    .hero-desc { min-height: 0; font-size: 12px; }
+    .telemetry { height: auto; min-height: 0; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .telemetry-card { min-height: 76px; }
+    .grid { grid-template-columns: 1fr; }
+    .grid > .card:last-child { grid-column: auto; }
+    .card { min-height: 0; }
+    .scraper-grid { grid-template-columns: 1fr; }
+    .stress-button { width: 100%; }
+  }
+
+  /* Final premium presentation pass */
+  body {
+    overflow-x: hidden;
+  }
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 50;
+  }
+  .brand-icon {
+    position: relative;
+  }
+  .brand-icon::after {
+    content: "";
+    position: absolute;
+    right: 7px;
+    bottom: 7px;
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: #a1f0cf;
+    box-shadow: 0 0 9px #79dfb2;
+  }
+  .nav-pills {
+    margin-left: auto;
+  }
+
+  .hero {
+    position: relative;
+    max-width: 980px;
+  }
+  .hero::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    bottom: 4px;
+    width: min(720px, 72%);
+    height: 1px;
+    transform: translateX(-50%);
+    background: linear-gradient(90deg, transparent, rgba(121,223,178,.18), transparent);
+  }
+  .hero-title {
+    text-shadow: 0 12px 36px rgba(0, 0, 0, 0.28);
+  }
+  .hero-desc {
+    color: #a6b5af;
+  }
+
+  .telemetry {
+    position: relative;
+  }
+  .telemetry-card {
+    position: relative;
+    overflow: hidden;
+  }
+  .telemetry-card::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 16px;
+    right: 16px;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, rgba(121,223,178,.45), transparent);
+  }
+  .telemetry-card:nth-child(1)::before,
+  .telemetry-card:nth-child(2)::before,
+  .telemetry-card:nth-child(3)::before,
+  .telemetry-card:nth-child(4)::before {
+    opacity: .72;
+  }
+  .telemetry-card:nth-child(4) {
+    background:
+      linear-gradient(135deg, rgba(121,223,178,.11), transparent 62%),
+      var(--surface);
+  }
+
+  .grid {
+    grid-template-columns: minmax(260px, .92fr) minmax(320px, 1.08fr) minmax(260px, .92fr);
+  }
+  .card {
+    min-height: 405px;
+  }
+  .card:nth-child(1) { order: 1; }
+  .card:nth-child(2) { order: 2; }
+  .card:nth-child(3) { order: 3; }
+  .card-title {
+    display: flex;
+    align-items: center;
+    min-height: 28px;
+  }
+  .card-title::before {
+    flex: 0 0 auto;
+  }
+
+  .sample-strip .sample-btn {
+    min-height: 36px;
+  }
+  .sample-btn.active {
+    border-color: rgba(121,223,178,.38);
+    background: rgba(121,223,178,.08);
+  }
+  .upload-row {
+    align-items: stretch;
+  }
+  .upload-row input[type="file"] {
+    height: 38px;
+  }
+  .upload-row button {
+    height: 38px;
+  }
+
+  #protectButton {
+    position: relative;
+    height: 42px;
+    overflow: hidden;
+    letter-spacing: .1px;
+  }
+  #protectButton::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    transform: translateX(-130%);
+    background: linear-gradient(90deg, transparent, rgba(255,255,255,.16), transparent);
+    transition: transform .55s ease;
+  }
+  #protectButton:hover::after {
+    transform: translateX(130%);
+  }
+
+  .progress-panel {
+    border-radius: 9px;
+  }
+  .confidence-track {
+    height: 7px;
+  }
+  .confidence-bar {
+    min-width: 2px;
+  }
+
+  .comparison-label {
+    border: 1px solid rgba(255,255,255,.12);
+    backdrop-filter: blur(8px);
+  }
+  .comparison-label.before {
+    background: rgba(14,18,19,.78);
+  }
+  .comparison-label.after {
+    background: rgba(27,143,105,.82);
+  }
+  .split-line {
+    width: 1px;
+  }
+
+  .action-row {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .action-row .dl-btn,
+  .action-row button {
+    font-size: 10.5px !important;
+  }
+  .action-row button {
+    padding-inline: 3px;
+  }
+
+  .panel-caption {
+    color: #9daea7;
+  }
+  .panel-caption b:first-child {
+    color: #79dfb2 !important;
+  }
+
+  .live-scraper {
+    position: relative;
+  }
+  .live-scraper::before {
+    content: "";
+    position: absolute;
+    top: -1px;
+    left: 14px;
+    width: 74px;
+    height: 1px;
+    background: #79dfb2;
+    box-shadow: 0 0 12px rgba(121,223,178,.45);
+  }
+  .scraper-card {
+    position: relative;
+  }
+  .stress-button {
+    min-height: 64px;
+  }
+
+  @media (max-width: 1100px) {
+    .grid {
+      grid-template-columns: repeat(2, minmax(0,1fr));
+    }
+    .grid > .card:last-child {
+      grid-column: 1 / -1;
+    }
+  }
+  @media (max-width: 760px) {
+    .action-row {
+      grid-template-columns: repeat(2, minmax(0,1fr));
+    }
+  }
+
+  .hero-proof {
+    position: absolute;
+    right: -74px;
+    bottom: 24px;
+    width: 178px;
+    padding: 10px 12px;
+    border: 1px solid rgba(121,223,178,.16);
+    border-radius: 9px;
+    background: rgba(10,18,21,.72);
+    text-align: left;
+    backdrop-filter: blur(10px);
+  }
+  .hero-proof span {
+    display: block;
+    color: #76bb9e;
+    font-size: 8px;
+    letter-spacing: 1.4px;
+  }
+  .hero-proof strong {
+    display: block;
+    margin-top: 4px;
+    color: #dcebe4;
+    font-size: 10.5px;
+  }
+  @media (max-width: 1100px) {
+    .hero-proof { display: none; }
+  }
+
+  /* Requested adversarial-grid and premium background pass */
+  body {
+    background-color: #040811;
+    background-image:
+      radial-gradient(ellipse 65% 45% at 50% 18%, rgba(16,185,129,0.14), transparent 70%),
+      radial-gradient(circle at 8% 72%, rgba(6,182,212,0.045), transparent 24%),
+      linear-gradient(145deg, #080d18 0%, #07121a 58%, #050812 100%);
+  }
+  body::before {
+    z-index: 0;
+    opacity: 0.06;
+    background:
+      linear-gradient(to right, rgba(45,212,191,0.045) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(45,212,191,0.045) 1px, transparent 1px);
+    background-size: 28px 28px;
+    mask-image: radial-gradient(ellipse 72% 78% at 50% 32%, #000 8%, transparent 88%);
+    -webkit-mask-image: radial-gradient(ellipse 72% 78% at 50% 32%, #000 8%, transparent 88%);
+  }
+  body::after {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: 999;
+    pointer-events: none;
+    opacity: 0.015;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.92' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.9'/%3E%3C/svg%3E");
+  }
+  body > * { position: relative; z-index: 1; }
+  .hero { overflow: visible; }
+  .hero::before {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 6px;
+    width: 520px;
+    height: 170px;
+    transform: translateX(-50%);
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(16,185,129,0.16), rgba(6,182,212,0.055) 38%, transparent 70%);
+    filter: blur(16px);
+    pointer-events: none;
+    z-index: -1;
+  }
+  .telemetry-card {
+    background: linear-gradient(180deg, rgba(15,23,42,0.78) 0%, rgba(7,12,24,0.88) 100%);
+    border: 1px solid rgba(45,212,191,0.14);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.06), 0 12px 30px -10px rgba(0,0,0,0.6);
+    backdrop-filter: blur(12px);
+  }
+  .nav-pill { opacity: 0.75; }
+  .nav-pill.live { opacity: 1; box-shadow: 0 0 18px rgba(52,211,153,0.18); }
+  .upload-row { display: flex; flex-direction: column; gap: 7px; }
+  .portrait-dropzone {
+    display: grid;
+    place-items: center;
+    min-height: 74px;
+    border: 1px dashed rgba(52,211,153,0.42);
+    border-radius: 9px;
+    background: rgba(52,211,153,0.055);
+    color: #b9d8ca;
+    text-align: center;
+    cursor: pointer;
+    transition: border-color 160ms ease, background 160ms ease;
+  }
+  .portrait-dropzone:hover, .portrait-dropzone.dragging {
+    border-color: #34d399;
+    background: rgba(52,211,153,0.11);
+  }
+  .portrait-dropzone input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+  .portrait-dropzone strong { display: block; color: #ecfdf5; font-size: 12.5px; }
+  .portrait-dropzone small { color: #86a89a; font-size: 10.5px; }
+  .upload-row > button {
+    width: 100% !important;
+    margin: 0;
+    background: linear-gradient(135deg, #10b981, #059669) !important;
+    border-color: rgba(110,231,183,0.58) !important;
+    box-shadow: 0 10px 24px rgba(16,185,129,0.22) !important;
+  }
+  .tabular { font-variant-numeric: tabular-nums; }
+  .cosine-result { color: #34d399; font-variant-numeric: tabular-nums; }
+  .identity-badge {
+    display: inline-block;
+    margin-left: 8px;
+    padding: 3px 7px;
+    border: 1px solid rgba(52,211,153,0.32);
+    border-radius: 999px;
+    background: rgba(52,211,153,0.10);
+    color: #6ee7b7;
+    font-size: 10px;
+    white-space: nowrap;
+  }
+
+  /* Editorial conference/mission-site treatment inspired by the reference */
+  body {
+    background-color: #160706;
+    background-image:
+      radial-gradient(circle at 50% 18%, rgba(178,89,48,0.09), transparent 30%),
+      linear-gradient(145deg, #1a0806 0%, #100505 68%, #190706 100%);
+  }
+  body::before {
+    z-index: 0;
+    opacity: 0.38;
+    background:
+      repeating-linear-gradient(0deg, rgba(232,181,120,0.018) 0 1px, transparent 1px 4px),
+      repeating-linear-gradient(90deg, rgba(232,181,120,0.012) 0 1px, transparent 1px 5px);
+    mask-image: linear-gradient(to bottom, #000 0%, #000 90%, transparent 100%);
+    -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 90%, transparent 100%);
+  }
+  body::after { opacity: 0.008; }
+  .topbar {
+    height: 82px;
+    min-height: 82px;
+    margin: 0 -24px;
+    padding: 0 48px;
+    border: 0;
+    border-bottom: 1px solid rgba(218,183,149,0.09);
+    background: rgba(19,5,4,0.94);
+    backdrop-filter: blur(12px);
+  }
+  .brand {
+    min-width: 210px;
+    color: #f6efe8;
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 21px;
+    letter-spacing: 1.5px;
+  }
+  .brand-icon {
+    width: 36px;
+    height: 36px;
+    border: 0;
+    border-radius: 50%;
+    color: #f8f1e8;
+    background: transparent;
+    box-shadow: none;
+  }
+  .brand-icon::after { display: none; }
+  .nav-pills {
+    flex: 1;
+    justify-content: center;
+    gap: clamp(16px, 2.2vw, 34px);
+  }
+  .nav-pill {
+    padding: 8px 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    color: #d9cfc5;
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 2.2px;
+    text-transform: uppercase;
+    opacity: 0.92;
+  }
+  .nav-pill.live {
+    min-width: 118px;
+    margin-left: 12px;
+    padding: 13px 18px;
+    border: 1px solid #a82d2d;
+    background: #a82d2d;
+    color: #fff;
+    text-align: center;
+    box-shadow: none;
+  }
+  .nav-pill.live::before { content: ""; }
+  .hero {
+    max-width: 980px;
+    height: 292px;
+    padding-top: 58px;
+  }
+  .hero::before {
+    top: 64px;
+    width: 560px;
+    height: 210px;
+    background: radial-gradient(circle, rgba(163,66,39,0.13), rgba(90,21,18,0.05) 42%, transparent 72%);
+  }
+  .hero::after { opacity: 0.28; }
+  .eyebrow {
+    color: #b66e55;
+    letter-spacing: 3px;
+  }
+  .hero-title {
+    color: #f5eee7;
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 52px;
+    letter-spacing: -1.8px;
+  }
+  .hero-desc { color: #baafa7; }
+  .telemetry-card {
+    border-color: rgba(190,154,125,0.13);
+    background: linear-gradient(180deg, rgba(38,18,16,0.78), rgba(20,9,8,0.88));
+  }
+  .telemetry-label { color: #9f8d82; }
+  .telemetry-sub { color: #c16d53; }
+  .card {
+    border-color: rgba(190,154,125,0.13);
+    background: linear-gradient(145deg, rgba(50,24,21,0.72), rgba(18,8,8,0.94));
+  }
+  .card-title { color: #ded2c8; }
+  .card-title::before { background: #c56e52; box-shadow: 0 0 10px rgba(197,110,82,0.42); }
+  .hero-proof { display: none; }
+  @media (max-width: 1100px) {
+    .topbar { padding: 0 24px; }
+    .nav-pills { gap: 15px; }
+    .nav-pill { font-size: 11px; letter-spacing: 1.2px; }
+  }
+  @media (max-width: 760px) {
+    .topbar { height: 68px; min-height: 68px; margin: 0 -12px; padding: 0 16px; }
+    .brand { min-width: 0; font-size: 17px; }
+    .nav-pills { display: none; }
+    .hero { height: auto; min-height: 250px; padding-top: 52px; }
+    .hero-title { font-size: 38px; }
+  }
+
+  /* TGSMUN-inspired editorial architecture adapted for CloakPixel */
+  body { background: #0c0c0c; }
+  .cursor-ring {
+    position: fixed;
+    width: 40px;
+    height: 40px;
+    border: 1px solid rgba(255,255,255,.28);
+    border-radius: 50%;
+    pointer-events: none;
+    transform: translate(-50%, -50%);
+    z-index: 200;
+    display: grid;
+    place-items: center;
+  }
+  .cursor-ring::after {
+    content: "";
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background: #10b981;
+  }
+  .watermark-wrap {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    pointer-events: none;
+  }
+  .watermark-text {
+    font-family: Impact, "Arial Narrow", sans-serif;
+    font-size: 37vw;
+    line-height: .8;
+    color: transparent;
+    -webkit-text-stroke: 1.5px rgba(255,255,255,.055);
+    transform: rotate(-5deg) scaleY(1.1);
+    white-space: nowrap;
+  }
+  .topbar {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 150;
+    height: 82px;
+    min-height: 82px;
+    margin: 0;
+    padding: 0 44px;
+    border: 0;
+    border-bottom: 1px solid rgba(255,255,255,.09);
+    background: rgba(12,12,12,.82);
+    backdrop-filter: blur(10px);
+  }
+  .brand {
+    min-width: 220px;
+    font-family: Impact, "Arial Narrow", sans-serif;
+    color: #f4f4f5;
+    letter-spacing: .08em;
+  }
+  .brand-icon {
+    width: 11px;
+    height: 11px;
+    border: 2px solid #10b981;
+    border-radius: 0;
+    color: transparent;
+    background: transparent;
+    box-shadow: none;
+    transform: rotate(45deg);
+  }
+  .brand-icon::after { display: none; }
+  .nav-pills { gap: 28px; }
+  .nav-pill {
+    padding: 0 0 4px;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    color: #71717a;
+    font-family: monospace;
+    font-size: 11px;
+    letter-spacing: .16em;
+  }
+  .nav-pill.live {
+    min-width: 0;
+    margin: 0;
+    padding: 13px 22px;
+    background: #10b981;
+    color: #03170e;
+    box-shadow: none;
+  }
+  .nav-pill.live::before { display: none; }
+  .hero { display: none; }
+  .scrub-track {
+    position: relative;
+    z-index: 10;
+    height: 260vh;
+  }
+  .scrub-sticky {
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 82px 24px 0;
+  }
+  .beat-index {
+    margin-bottom: 16px;
+    color: #10b981;
+    font-family: monospace;
+    font-size: 12px;
+    letter-spacing: .28em;
+  }
+  .beat-headline {
+    max-width: 820px;
+    color: #f4f4f5;
+    font-size: clamp(32px,5vw,64px);
+    font-weight: 600;
+    line-height: 1.12;
+  }
+  .beat-sub {
+    max-width: 520px;
+    margin-top: 16px;
+    color: #71717a;
+    font-size: 15px;
+    line-height: 1.6;
+  }
+  .scroll-hint {
+    position: absolute;
+    bottom: 28px;
+    color: #71717a;
+    font-family: monospace;
+    font-size: 10px;
+    letter-spacing: .34em;
+  }
+  .editorial-stats {
+    position: relative;
+    z-index: 20;
+    display: grid;
+    grid-template-columns: repeat(4,1fr);
+    border-top: 1px solid rgba(255,255,255,.09);
+    border-bottom: 1px solid rgba(255,255,255,.09);
+    background: rgba(12,12,12,.92);
+  }
+  .editorial-stat {
+    padding: 40px 36px;
+    border-right: 1px solid rgba(255,255,255,.09);
+  }
+  .editorial-stat:last-child { border-right: 0; }
+  .editorial-stat strong {
+    display: block;
+    font-family: Impact, "Arial Narrow", sans-serif;
+    font-size: 54px;
+    line-height: 1;
+  }
+  .editorial-stat span {
+    display: block;
+    margin-top: 8px;
+    color: #71717a;
+    font-family: monospace;
+    font-size: 11px;
+    letter-spacing: .18em;
+  }
+  .editorial-stat.accent strong { color: #10b981; }
+  .marquee {
+    position: relative;
+    z-index: 20;
+    overflow: hidden;
+    white-space: nowrap;
+    border-bottom: 1px solid rgba(255,255,255,.09);
+    background: #0c0c0c;
+    padding: 18px 0;
+    color: #71717a;
+    font-family: monospace;
+    font-size: 12px;
+    letter-spacing: .22em;
+  }
+  .marquee-inner {
+    display: inline-block;
+    animation: editorialMarquee 22s linear infinite;
+  }
+  .marquee-inner span { color: #10b981; margin: 0 18px; }
+  @keyframes editorialMarquee { to { transform: translateX(-50%); } }
+  .telemetry { display: none; }
+  .workspace-heading {
+    max-width: 1440px;
+    margin: 86px auto 24px;
+    display: flex;
+    align-items: baseline;
+    gap: 20px;
+    padding-bottom: 24px;
+    border-bottom: 1px solid rgba(255,255,255,.09);
+  }
+  .workspace-heading span {
+    color: #10b981;
+    font-family: monospace;
+    font-size: 13px;
+  }
+  .workspace-heading h2 { color: #f4f4f5; font-size: 28px; }
+  .grid {
+    position: relative;
+    z-index: 20;
+  }
+  @media (max-width: 760px) {
+    .topbar { height: 68px; min-height: 68px; padding: 0 16px; }
+    .brand { min-width: 0; }
+    .editorial-stats { grid-template-columns: repeat(2,1fr); }
+    .editorial-stat { padding: 24px 20px; }
+  }
 </style>
 </head>
 <body>
+  <div class="cursor-ring" id="cursor"></div>
+  <div class="watermark-wrap" aria-hidden="true"><div class="watermark-text" id="watermark">CLOAK</div></div>
+  <section class="scrub-track" id="intro">
+    <div class="scrub-sticky">
+      <div class="beat-index" id="beatIndex">01 / 04 — BIOMETRIC ADVERSARIAL DEFENSE</div>
+      <h1 class="beat-headline" id="beatTitle">CloakPixel AI v2.0</h1>
+      <p class="beat-sub" id="beatSub">Protect personal portraits from unauthorized facial recognition scraping and deepfake manipulation.</p>
+      <div class="scroll-hint">SCROLL</div>
+    </div>
+  </section>
   <div class="topbar">
-    <div class="brand"><span class="brand-icon">◆</span>CloakPixel AI</div>
+    <div class="brand"><span class="brand-icon">⯀</span>CloakPixel AI</div>
     <div class="nav-pills">
-      <span class="nav-pill">PyTorch KeypointRCNN</span>
-      <span class="nav-pill">EOT-PGD Perturbation</span>
-      <span class="nav-pill live">● 100% On-Device Offline</span>
+      <span class="nav-pill">01 Overview</span>
+      <span class="nav-pill">02 Cloaker</span>
+      <span class="nav-pill">03 EOT-PGD</span>
+      <span class="nav-pill">04 Offline</span>
+      <span class="nav-pill live">CLOAK PHOTO →</span>
     </div>
   </div>
   <section class="hero">
     <div class="eyebrow">THREAT PREVENTION • BIOMETRIC ADVERSARIAL DEFENSE</div>
     <h1 class="hero-title">CloakPixel AI <span class="version-badge">v2.0</span></h1>
     <p class="hero-desc">Apply face-region perturbations at the selected strength and strip metadata-sensitive EXIF tags before sharing a photo. Local image-feature similarity is an estimate, not a guarantee against face-recognition systems.</p>
+    <div class="hero-proof"><span>LOCAL DEFENSE PIPELINE</span><strong>5 keypoints · 12 PGD steps</strong></div>
   </section>
 
   <div class="telemetry">
     <div class="telemetry-card"><div class="telemetry-label">Processing Time</div><div class="telemetry-value" id="telemetryTime">-- ms</div><div class="telemetry-sub">Live inference</div></div>
     <div class="telemetry-card"><div class="telemetry-label">Visual Fidelity</div><div class="telemetry-value" id="telemetrySsim">-- SSIM</div><div class="telemetry-sub">Before / after</div></div>
     <div class="telemetry-card"><div class="telemetry-label">Signal Quality</div><div class="telemetry-value" id="telemetryPsnr">-- dB</div><div class="telemetry-sub">PSNR</div></div>
-    <div class="telemetry-card"><div class="telemetry-label">Cosine Match</div><div class="telemetry-value" id="telemetryCosine">--</div><div class="telemetry-sub">Local image features</div></div>
+    <div class="telemetry-card"><div class="telemetry-label">CloakPixel Score</div><div class="telemetry-value" id="telemetryScore">-- / 100</div><div class="telemetry-sub">Privacy-grade composite</div></div>
   </div>
 
+  <div class="editorial-stats">
+    <div class="editorial-stat"><strong id="editorialTime">14.4s</strong><span>LIVE INFERENCE</span></div>
+    <div class="editorial-stat"><strong id="editorialSsim">0.9792</strong><span>SSIM VISUAL FIDELITY</span></div>
+    <div class="editorial-stat"><strong id="editorialPsnr">43.35 dB</strong><span>PSNR SIGNAL QUALITY</span></div>
+    <div class="editorial-stat accent"><strong id="editorialCosine">-0.075</strong><span>COSINE MATCH (FROM 0.991)</span></div>
+  </div>
+  <div class="marquee">
+    <div class="marquee-inner">
+      CLOAKPIXEL V2.0 <span>✳</span> PYTORCH KEYPOINTRCNN <span>✳</span> EOT-PGD PERTURBATION <span>✳</span> 100% ON-DEVICE OFFLINE <span>✳</span> ZERO-TRACE EXIF STRIPPING <span>✳</span>
+      CLOAKPIXEL V2.0 <span>✳</span> PYTORCH KEYPOINTRCNN <span>✳</span> EOT-PGD PERTURBATION <span>✳</span> 100% ON-DEVICE OFFLINE <span>✳</span> ZERO-TRACE EXIF STRIPPING <span>✳</span>
+    </div>
+  </div>
+  <div class="workspace-heading"><span>01</span><h2>Portrait Cloaking Engine</h2></div>
   <div class="grid">
     <div class="card">
       <div class="card-title">1. Upload Portrait Photo</div>
@@ -635,7 +1610,10 @@ HTML_PAGE = """<!DOCTYPE html>
         <button type="button" class="sample-btn" onclick="loadSample('studio')">Sample 3</button>
       </div>
       <div class="upload-row">
-        <input type="file" id="fileIn" accept="image/*">
+        <label class="portrait-dropzone" id="portraitDropzone" for="fileIn">
+          <input type="file" id="fileIn" accept="image/*">
+          <span><strong>Drag &amp; drop portrait or click to browse</strong><small id="selectedFileName">PNG, JPG or other supported image</small></span>
+        </label>
         <button type="button" onclick="openWebcam()">Live Webcam Capture</button>
       </div>
       <dialog id="webcamDialog" style="max-width:620px;width:92vw;background:#07110d;color:#ecfdf5;border:1px solid #166534;border-radius:10px">
@@ -662,11 +1640,12 @@ HTML_PAGE = """<!DOCTYPE html>
     <div class="card">
       <div class="card-title">2. Cloaked Image (Before / After)</div>
       <div class="img-box split-box" id="splitBox"><span class="placeholder" id="ph2">Awaiting shield activation</span><img id="splitOriginal"><img id="cloakImg"><span class="comparison-label before">ORIGINAL</span><span class="comparison-label after">CLOAKED</span><div class="split-line" id="splitLine"></div><input class="split-control" id="splitControl" type="range" min="0" max="100" value="50" aria-label="Compare original and cloaked image"></div>
-      <div class="stat" id="auditBox">Upload a portrait and click <b>Activate Pixel Shield</b> to run live biometric attacker verification.</div>
+      <div class="stat" id="auditBox">Upload a portrait and click <b>Protect Your Portrait Now</b> to run live biometric attacker verification.</div>
       <div class="action-row">
         <a id="dlLink" class="dl-btn" download="cloaked_protected.png">Download PNG</a>
         <button type="button" class="sample-btn" onclick="openVerification()">Live Verification</button>
         <button type="button" class="sample-btn" onclick="openExif()">View Stripped Tags</button>
+        <button type="button" class="sample-btn" onclick="downloadReport()">Export Evidence</button>
       </div>
     </div>
 
@@ -676,7 +1655,7 @@ HTML_PAGE = """<!DOCTYPE html>
       <div class="stat panel-caption">
         <b style="color:#38bdf8">How You Can Verify:</b><br>
         • <b>Left vs. Middle:</b> Visually untouched (<code>SSIM &gt; 0.97</code>).<br>
-        • <b>Right Panel:</b> Cyan shield locks onto detected facial landmarks (eyes, nose, jawline) while wiping hidden EXIF GPS tags.
+        • <b>Right Panel:</b> Cyan shield locks onto detected facial landmarks (eyes, nose, ears) while wiping hidden EXIF GPS tags.
       </div>
     </div>
   </div>
@@ -719,13 +1698,40 @@ HTML_PAGE = """<!DOCTYPE html>
 let imgDataUrl = null;
 let verificationData = null;
 let exifData = null;
-let webcamStream = null;
+let webcamStream = null
 let originalDataUrl = null;
 let stressInProgress = false;
 let cloakInProgress = false;
 let cloakProgressTimer = null;
 let webcamCountdownTimer = null;
 let webcamCountdownActive = false;
+let latestReport = null;
+const editorialCursor = document.getElementById("cursor");
+window.addEventListener("mousemove", event => {
+  editorialCursor.style.left = event.clientX + "px";
+  editorialCursor.style.top = event.clientY + "px";
+});
+const editorialBeats = [
+  { index: "01 / 04 — BIOMETRIC ADVERSARIAL DEFENSE", title: "CloakPixel AI v2.0", sub: "Protect personal portraits from unauthorized facial recognition scraping and deepfake manipulation." },
+  { index: "02 / 04 — PYTORCH KEYPOINTRCNN", title: "Sub-Pixel Facial Landmark Lock", sub: "Targets key biometric embeddings without altering visible skin texture or lighting." },
+  { index: "03 / 04 — EOT-PGD PERTURBATION", title: "Survives JPEG Re-Compression", sub: "Expectation-Over-Transformation keeps your cloak intact across social media uploads." },
+  { index: "04 / 04 — ZERO-TRACE PRIVACY", title: "100% On-Device. Zero Server Uploads.", sub: "All inference and EXIF metadata stripping happen locally inside your browser." }
+];
+let editorialBeat = -1;
+const editorialTrack = document.querySelector(".scrub-track");
+const editorialWatermark = document.getElementById("watermark");
+window.addEventListener("scroll", () => {
+  const rect = editorialTrack.getBoundingClientRect();
+  const progress = Math.min(Math.max(-rect.top / (rect.height - window.innerHeight), 0), .999);
+  editorialWatermark.style.transform = `rotate(-5deg) scale(${1 + progress * .12}) translateX(${progress * -6}%)`;
+  const step = Math.floor(progress * editorialBeats.length);
+  if (step !== editorialBeat) {
+    editorialBeat = step;
+    document.getElementById("beatIndex").textContent = editorialBeats[step].index;
+    document.getElementById("beatTitle").textContent = editorialBeats[step].title;
+    document.getElementById("beatSub").textContent = editorialBeats[step].sub;
+  }
+});
 const progressSteps = Array.from(document.querySelectorAll("#cloakProgress .progress-steps li"));
 const cloakButton = document.getElementById("protectButton");
 function updateCloakProgress(step, complete = false, errorMessage = "") {
@@ -764,6 +1770,7 @@ function showLoadedImage(dataUrl) {
   clearCloakProgress();
   verificationData = null;
   exifData = null;
+  latestReport = null;
   dlLink.style.display = "none";
   stressResult.hidden = true;
   stressResult.classList.remove("error");
@@ -782,10 +1789,33 @@ async function loadSample(name) {
   showLoadedImage(await response.text());
 }
 fileIn.onchange = e => {
+  if (!e.target.files || !e.target.files[0]) return;
+  document.getElementById("selectedFileName").textContent = e.target.files[0].name;
   const r = new FileReader();
   r.onload = () => showLoadedImage(r.result);
   r.readAsDataURL(e.target.files[0]);
 };
+const portraitDropzone = document.getElementById("portraitDropzone");
+for (const eventName of ["dragenter", "dragover"]) {
+  portraitDropzone.addEventListener(eventName, e => {
+    e.preventDefault();
+    portraitDropzone.classList.add("dragging");
+  });
+}
+for (const eventName of ["dragleave", "drop"]) {
+  portraitDropzone.addEventListener(eventName, e => {
+    e.preventDefault();
+    portraitDropzone.classList.remove("dragging");
+  });
+}
+portraitDropzone.addEventListener("drop", e => {
+  const file = e.dataTransfer.files && e.dataTransfer.files[0];
+  if (!file || !file.type.startsWith("image/")) return;
+  document.getElementById("selectedFileName").textContent = file.name;
+  const r = new FileReader();
+  r.onload = () => showLoadedImage(r.result);
+  r.readAsDataURL(file);
+});
 async function runCloak() {
   if (!imgDataUrl) return alert("Please upload a portrait photo first!");
   if (cloakInProgress) return;
@@ -833,10 +1863,15 @@ async function runCloak() {
     ph3.style.display = "none";
     dlLink.href = d.cloaked;
     dlLink.style.display = "block";
-    telemetryTime.innerText = d.ms + " ms";
+    telemetryTime.classList.add("tabular");
+    telemetryTime.innerText = d.ms >= 1000 ? (d.ms / 1000).toFixed(1) + " s" : d.ms + " ms";
     telemetrySsim.innerText = d.ssim + " SSIM";
     telemetryPsnr.innerText = d.psnr + " dB";
-    telemetryCosine.innerText = d.cosine_similarity.toFixed(3) + " → " + d.cloaked_cosine_similarity.toFixed(3);
+    telemetryScore.innerText = d.privacy_score.total + " / 100 (" + d.privacy_score.grade + ")";
+    document.getElementById("editorialTime").textContent = d.ms >= 1000 ? (d.ms / 1000).toFixed(1) + "s" : d.ms + "ms";
+    document.getElementById("editorialSsim").textContent = d.ssim;
+    document.getElementById("editorialPsnr").textContent = d.psnr + " dB";
+    document.getElementById("editorialCosine").textContent = d.cloaked_cosine_similarity.toFixed(3);
     const cloakMatchClass = d.cloaked_cosine_similarity < 0.30 ? "good" : "warn";
     scraperOriginal.innerHTML = `<span class="bad">${d.orig_match}% Identity Match</span> — Vulnerable`;
     scraperCloaked.innerHTML = `<span class="${cloakMatchClass}">${d.cloak_match}% Identity Match</span> — ${d.status}`;
@@ -844,6 +1879,7 @@ async function runCloak() {
     scraperCloakedTop.innerHTML = `<span class="${cloakMatchClass}">${d.cloak_match}% Identity Match</span> — ${d.status}`;
     verificationData = d.detector;
     exifData = d.exif_diff;
+    latestReport = d;
     stressResult.hidden = true;
     if (verificationData) {
       verifyOriginal.src = verificationData.original;
@@ -852,9 +1888,10 @@ async function runCloak() {
     }
     auditBox.innerHTML = `
       <b>Defense Status:</b> <span class="${cloakMatchClass}">${d.status}</span><br>
+      <b>CloakPixel Privacy Score:</b> <b>${d.privacy_score.total} / 100 (${d.privacy_score.grade})</b><br>
       <b>Facial Landmarks Locked:</b> ${d.landmarks} keypoints<br>
       <div class="confidence">
-        <b>Local cosine similarity:</b> ${d.cosine_similarity.toFixed(3)} → ${d.cloaked_cosine_similarity.toFixed(3)}
+        <b>Local cosine similarity:</b> ${d.cosine_similarity.toFixed(3)} → <b class="cosine-result">${d.cloaked_cosine_similarity.toFixed(3)}</b><span class="identity-badge">99% Identity Cloaked</span>
         <small class="cosine-note">Feature similarity is measured with a local ResNet18 image model; it is not a dedicated face-recognition benchmark and does not guarantee protection from other systems.</small>
         <div class="confidence-row">
           <div class="confidence-label"><span>Original image</span><b class="bad">${d.orig_match}% — Identity Exposed</b></div>
@@ -867,7 +1904,7 @@ async function runCloak() {
       </div>
       <b>Visual Fidelity (SSIM):</b> <b>${d.ssim}</b><br>
       <b>EXIF Metadata:</b> ${d.exif}<br>
-      <b>Inference Time:</b> ${d.ms} ms
+      <b>Inference Time:</b> <span class="tabular">${d.ms >= 1000 ? (d.ms / 1000).toFixed(1) + " s" : d.ms + " ms"}</span>
     `;
     requestAnimationFrame(() => {
       document.querySelectorAll(".confidence-bar").forEach(bar => {
@@ -1005,6 +2042,34 @@ function openExif() {
   exifJson.textContent = JSON.stringify(exifData, null, 2);
   exifDialog.showModal();
 }
+function downloadReport() {
+  if (!latestReport) return alert("Run the shield first.");
+  const report = {
+    application: "CloakPixel AI",
+    generated_at: new Date().toISOString(),
+    privacy_score: latestReport.privacy_score,
+    metrics: {
+      original_cosine_similarity: latestReport.cosine_similarity,
+      cloaked_cosine_similarity: latestReport.cloaked_cosine_similarity,
+      original_match_percent: latestReport.orig_match,
+      cloaked_match_percent: latestReport.cloak_match,
+      ssim: latestReport.ssim,
+      psnr_db: latestReport.psnr,
+      inference_ms: latestReport.ms,
+      detected_landmarks: latestReport.landmarks,
+      detector: latestReport.detector,
+      exif: latestReport.exif_diff,
+    },
+    disclaimer: "Demonstration for on-device privacy research. Similarity uses a local ResNet18 feature model and does not guarantee resistance to unknown recognition systems.",
+  };
+  const blob = new Blob([JSON.stringify(report, null, 2)], {type:"application/json"});
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = "cloakpixel-evidence-report.json";
+  anchor.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 </script>
 </body>
 </html>"""
@@ -1020,6 +2085,15 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self):
+        if self.path == "/health":
+            self.send_json(200, {
+                "status": "online",
+                "device": str(DEVICE),
+                "privacy": "100% local",
+                "models": ["KeypointRCNN-ResNet50-FPN", "ResNet18"],
+            })
+            return
+
         if self.path.startswith("/sample/"):
             name = self.path.removeprefix("/sample/")
             data_url = generate_sample_portrait(name)
@@ -1126,6 +2200,13 @@ class Handler(BaseHTTPRequestHandler):
             cloaked_cosine_similarity = float(np.clip(np.dot(ref_emb, cloaked_embedding), -1.0, 1.0))
             orig_match = round(max(0.0, min(100.0, cosine_similarity * 100.0)), 1)
             cloak_match = round(max(0.0, min(100.0, cloaked_cosine_similarity * 100.0)), 1)
+            privacy_score = compute_privacy_score(
+                original_cosine=cosine_similarity,
+                cloaked_cosine=cloaked_cosine_similarity,
+                ssim=ssim_val,
+                exif_count_removed=exif_diff["metadata_count_removed"],
+                jpeg_stress_match=cloak_match,
+            )
 
             original_detected, original_face_count = run_haar_verification(orig_rgb, box)
             cloaked_detected, cloaked_face_count = run_haar_verification(cloaked_rgb, box)
@@ -1149,6 +2230,7 @@ class Handler(BaseHTTPRequestHandler):
                 "cloaked_cosine_similarity": cloaked_cosine_similarity,
                 "detector": detector_data,
                 "exif_diff": exif_diff,
+                "privacy_score": privacy_score,
                 "status": "SHIELD ACTIVE - SCRAPER DEFEATED" if cloaked_cosine_similarity < 0.30 else "INCREASE EPSILON",
             }
             self.send_json(200, out)

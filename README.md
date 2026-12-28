@@ -1,27 +1,71 @@
 # CloakPixel AI
 
-CloakPixel AI is an on-device adversarial privacy shield for digital images. It helps users reduce unauthorized facial scraping, biometric tracking, and non-consensual deepfake misuse before an image is uploaded.
+**An on-device adversarial privacy shield that measures, explains, and reduces unauthorized face-scraping risk before an image is shared.**
 
-## 3-Minute Pitch
+CloakPixel combines face landmark detection, expectation-over-transformation projected gradient descent, JPEG stress testing, metadata removal, and transparent reporting in one local demo.
 
-Every photo published online can become a biometric training or identity-matching asset. CloakPixel gives users pixel-level control by detecting facial landmarks and applying projected gradient descent perturbations around the face. The perturbations are optimized against a local image-embedding surrogate and are evaluated with a live cosine-similarity comparison, SSIM visual-fidelity score, JPEG stress test, and local face-detector verification.
+## Competition Pitch
 
-The application remains 100% local: it uses PyTorch, torchvision KeypointRCNN and ResNet models, OpenCV, and client-side browser rendering. It also strips metadata-sensitive EXIF tags and reports exactly what was removed. No image or biometric embedding is uploaded to a cloud service.
+Every published portrait can become a reusable biometric asset. CloakPixel gives people a measurable privacy tool: it detects a face locally, adds imperceptible adversarial noise around facial landmarks, evaluates feature similarity before and after JPEG compression, checks visual fidelity, and produces a downloadable evidence report.
 
-## Technical Highlights
+No image or biometric embedding leaves the machine. The complete processing pipeline runs in PyTorch and OpenCV on the local device.
 
-- Landmark-guided projected gradient descent using the selected perturbation strength
-- 320px landmark scaling and 12-step EOT-PGD for demonstration runs
-- Resize/noise expectation-over-transformation simulation during perturbation optimization
-- Local image-feature cosine comparison before and after JPEG-75 compression
-- SSIM visual-fidelity audit
-- Local OpenCV/Keypoint face-detector verification
-- EXIF metadata audit and downloadable stripped-tag report
-- Startup model warmup and one-click sample portraits
+## Why CloakPixel Stands Out
 
-## Demo Claim
+- **Privacy-first architecture:** no cloud API, database, account, or image upload
+- **Landmark-guided protection:** torchvision KeypointRCNN identifies facial regions
+- **Robust 12-step EOT-PGD:** resize and noise transformations reduce simple replay or compression failures
+- **Before/after comparison:** draggable split view, amplified perturbation map, and live metrics
+- **Transparent CloakPixel Score:** 100-point composite for similarity reduction, fidelity, JPEG resilience, and metadata removal
+- **JPEG-75 stress test:** re-tests the protected image after a realistic social-media-style compression
+- **Local detector verification:** original and protected images are checked with OpenCV Haar face detection
+- **Evidence export:** download a JSON report containing metrics, scores, detector output, and EXIF findings
+- **Webcam and sample modes:** complete a live privacy demo with no external assets
 
-Describe CloakPixel as a local privacy experiment that applies face-region perturbations and reports local image-feature cosine similarity, SSIM, and detector results for each image. Its ResNet18 image-feature model is not a dedicated face-recognition benchmark, and measured similarity does not guarantee resistance to other recognition systems. Treat a high post-compression match as a warning.
+## 90-Second Demo
+
+1. Open a supplied portrait or capture one from the webcam.
+2. Choose a perturbation budget.
+3. Activate the shield.
+4. Compare the original and protected portraits with the draggable split view.
+5. Review similarity, SSIM, PSNR, landmark count, and privacy score.
+6. Run the JPEG-75 re-test.
+7. Open live detector verification and export the evidence report.
+
+## Technical Pipeline
+
+```text
+Image input
+  -> EXIF/metadata audit
+  -> 320 px KeypointRCNN landmark inference
+  -> Landmark-weighted face-region mask
+  -> 12-step EOT-PGD optimization
+  -> ResNet18 feature-similarity audit
+  -> JPEG-75 stress test
+  -> SSIM / PSNR / Haar verification
+  -> 100-point privacy report
+```
+
+The optimization uses resize and noise variants to keep the perturbation effective across common transformations. The face-region perturbation is bounded by the selected epsilon budget.
+
+## CloakPixel Score
+
+| Component | Weight | Purpose |
+|---|---:|---|
+| Identity-disruption reduction | 50 | Measures decrease in local cosine similarity |
+| Visual fidelity | 20 | Rewards high SSIM |
+| JPEG resilience | 20 | Rewards robustness under compression |
+| Metadata removal | 10 | Rewards removal of sensitive metadata tags |
+
+The score is a demonstration metric, not a certification. Judges should inspect the underlying measurements rather than rely on the total alone.
+
+## Honest Evaluation Limitations
+
+- ResNet18 is a general image-feature surrogate, not a dedicated face-recognition benchmark.
+- OpenCV Haar detection is a separate sanity check, not a measure of guaranteed anti-recognition.
+- A low cosine score demonstrates resistance to this local surrogate only.
+- No adversarial cloaking method can guarantee future protection against every recognition system.
+- A high post-compression match is displayed as a warning to review or increase the perturbation budget.
 
 ## Run
 
@@ -30,3 +74,9 @@ python app.py
 ```
 
 Open `http://127.0.0.1:7862/`.
+
+Optional health check:
+
+```text
+http://127.0.0.1:7862/health
+```
