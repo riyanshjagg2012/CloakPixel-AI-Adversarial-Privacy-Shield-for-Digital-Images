@@ -4,13 +4,13 @@
 
 CloakPixel combines face landmark detection, expectation-over-transformation projected gradient descent, JPEG stress testing, metadata removal, and transparent reporting in one local demo.
 
-## Competition Pitch
+## Pitch
 
 Every published portrait can become a reusable biometric asset. CloakPixel gives people a measurable privacy tool: it detects a face locally, adds imperceptible adversarial noise around facial landmarks, evaluates feature similarity before and after JPEG compression, checks visual fidelity, and produces a downloadable evidence report.
 
 No image or biometric embedding leaves the machine. The complete processing pipeline runs in PyTorch and OpenCV on the local device.
 
-## Why CloakPixel Stands Out
+## Why CloakPixel Stands Out From Other Applications
 
 - **Privacy-first architecture:** no cloud API, database, account, or image upload
 - **Landmark-guided protection:** torchvision KeypointRCNN identifies facial regions
@@ -22,7 +22,7 @@ No image or biometric embedding leaves the machine. The complete processing pipe
 - **Evidence export:** download a JSON report containing metrics, scores, detector output, and EXIF findings
 - **Webcam and sample modes:** complete a live privacy demo with no external assets
 
-## 90-Second Demo
+## 90-Second Demo For You
 
 1. Open a supplied portrait or capture one from the webcam.
 2. Choose a perturbation budget.
